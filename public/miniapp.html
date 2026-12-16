@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>INFINEGO — Управление каталогом</title>
+  
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
+  <!-- Telegram WebApp SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <style>
+    :root {
+      --bg: #000000;
+      --card-bg: #0d0d0d;
+      --border: #222222;
+      --border-focus: #555555;
+      --text: #ffffff;
+      --text-muted: #888888;
+      --accent: #ffffff;
+      --danger: #ff4d4d;
+      --success: #00e676;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", monospace, sans-serif;
+      padding-bottom: 90px;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* Верхняя панель */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(0, 0, 0, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand-title {
+      font-family: 'Syncopate', monospace, sans-serif;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .admin-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      background: #111;
+      border: 1px solid #333;
+      padding: 2px 6px;
+      color: #aaa;
+      text-transform: uppercase;
+    }
+
+    .admin-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 6px var(--success);
+    }
+
+    /* Поиск и быстрые действия */
+    .controls-bar {
+      padding: 12px 16px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .search-input {
+      flex: 1;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 10px 14px;
+      font-size: 13px;
+      outline: none;
+      font-family: monospace;
+      transition: border-color 0.15s;
+    }
+
+    .search-input:focus {
+      border-color: var(--border-focus);
+    }
+
+    .btn-add {
+      background: #fff;
+      color: #000;
+      border: none;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-family: monospace;
+      letter-spacing: 1px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .btn-add:active {
+      transform: scale(0.98);
+      background: #ddd;
+    }
+
+    /* Статистика */
+    .stats-info {
+      padding: 0 16px 10px;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: monospace;
+      display: flex;
+      justify-content: space-between;
+      text-transform: uppercase;
+    }
+
+    /* Список товаров */
+    .items-list {
+      padding: 0 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .item-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      display: flex;
+      gap: 12px;
+      padding: 10px;
+      position: relative;
+    }
+
+    .item-img-wrap {
+      width: 80px;
+      height: 105px;
+      background: #000;
+      border: 1px solid #1a1a1a;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .item-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .item-details {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+
+    .item-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      line-height: 1.3;
+      margin-bottom: 4px;
+      color: #fff;
+      word-break: break-word;
+    }
+
+    .item-price {
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 6px;
+      font-family: monospace;
+    }
+
+    .item-measurements {
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1.4;
+      font-family: monospace;
+      margin-bottom: 8px;
+    }
+
+    .item-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: auto;
+    }
+
+    .btn-action {
+      background: #141414;
+      border: 1px solid #282828;
+      color: #ddd;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 6px 10px;
+      text-transform: uppercase;
+      cursor: pointer;
+      font-family: monospace;
+    }
+
+    .btn-action:hover, .btn-action:active {
+      background: #222;
+      border-color: #444;
+    }
+
+    .btn-danger {
+      color: var(--danger);
+      border-color: rgba(255, 77, 77, 0.3);
+    }
+
+    .btn-danger:hover, .btn-danger:active {
+      background: rgba(255, 77, 77, 0.15);
+      border-color: var(--danger);
+    }
+
+    /* Модальное окно добавления/редактирования */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.88);
+      z-index: 200;
+      display: none;
+      align-items: flex-end;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .modal-overlay.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-height: 92vh;
+      background: #0a0a0a;
+      border-top: 1px solid var(--border-focus);
+      padding: 20px 16px 36px;
+      overflow-y: auto;
+      border-radius: 12px 12px 0 0;
+      box-shadow: 0 -10px 40px rgba(0,0,0,0.8);
+      animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+
+    .modal-heading {
+      font-size: 13px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-family: monospace;
+    }
+
+    .btn-close {
+      background: none;
+      border: none;
+      color: #888;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 4px 8px;
+    }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+      font-family: monospace;
+    }
+
+    .form-input {
+      width: 100%;
+      background: #141414;
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-family: monospace;
+      outline: none;
+    }
+
+    .form-input:focus {
+      border-color: #777;
+    }
+
+    /* Превью фото (мульти-загрузка) */
+    .photo-preview-wrap {
+      border: 1px dashed var(--border-focus);
+      background: #111;
+      padding: 14px;
+      text-align: center;
+      cursor: pointer;
+      position: relative;
+    }
+
+    .photo-preview-img {
+      max-height: 140px;
+      margin: 0 auto 8px;
+      display: block;
+      object-fit: cover;
+      border: 1px solid #333;
+    }
+
+    .photos-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .photo-thumb-card {
+      position: relative;
+      aspect-ratio: 3 / 4;
+      background: #000;
+      border: 1px solid #2b2b2b;
+      overflow: hidden;
+    }
+
+    .photo-thumb-card.is-cover {
+      border-color: #fff;
+    }
+
+    .photo-thumb-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .photo-cover-badge {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      background: #fff;
+      color: #000;
+      font-size: 8px;
+      font-weight: 800;
+      font-family: monospace;
+      padding: 2px 4px;
+      letter-spacing: 0.5px;
+    }
+
+    .photo-thumb-controls {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-between;
+      background: rgba(0, 0, 0, 0.82);
+      border-top: 1px solid #222;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .photo-ctrl-btn {
+      flex: 1;
+      background: #161616;
+      border: 1px solid #333;
+      color: #fff;
+      font-size: 10px;
+      font-family: monospace;
+      font-weight: 700;
+      padding: 3px 0;
+      cursor: pointer;
+    }
+
+    .photo-ctrl-btn.del {
+      color: var(--danger);
+      border-color: rgba(255, 77, 77, 0.35);
+    }
+
+    .btn-submit {
+      width: 100%;
+      background: #fff;
+      color: #000;
+      border: none;
+      padding: 14px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      font-family: monospace;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    .btn-submit:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-submit:active {
+      background: #ccc;
+    }
+
+    /* Лоадер */
+    .loading-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--text-muted);
+      font-family: monospace;
+      font-size: 12px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 50px 20px;
+      color: var(--text-muted);
+      font-family: monospace;
+      font-size: 12px;
+      border: 1px dashed var(--border);
+    }
+
+    /* Уведомление toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: #fff;
+      color: #000;
+      padding: 10px 20px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      font-family: monospace;
+      z-index: 999;
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.7);
+      pointer-events: none;
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Экран блокировки доступа для не-админов */
+    .access-denied-screen {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #000;
+      z-index: 9999;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 30px;
+      text-align: center;
+    }
+    .access-denied-screen.active {
+      display: flex;
+    }
+    .access-icon {
+      font-size: 48px;
+      margin-bottom: 20px;
+    }
+    .access-title {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: #ff4d4d;
+      margin-bottom: 12px;
+      font-family: monospace;
+    }
+    .access-desc {
+      font-size: 12px;
+      line-height: 1.6;
+      color: #888;
+      max-width: 320px;
+      margin-bottom: 24px;
+      font-family: monospace;
+    }
+    .access-btn {
+      background: #fff;
+      color: #000;
+      font-weight: 700;
+      font-size: 11px;
+      letter-spacing: 1px;
+      padding: 12px 24px;
+      border: none;
+      text-decoration: none;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ЭКРАН ОГРАНИЧЕНИЯ ДОСТУПА -->
+  <div class="access-denied-screen" id="accessDeniedScreen">
+    <div class="access-icon">⛔️</div>
+    <div class="access-title">ДОСТУП ЗАПРЕЩЕН</div>
+    <div class="access-desc" id="accessDeniedText">
+      Эта панель предназначена исключительно для авторизованных администраторов INFINEGO.
+    </div>
+    <a href="/" class="access-btn">ПЕРЕЙТИ НА САЙТ ↗</a>
+  </div>
+
+  <!-- ВЕРХНЯЯ ПАНЕЛЬ -->
+  <header>
+    <div class="brand-title">
+      INFINEGO
+      <span class="admin-badge">
+        <span class="admin-dot"></span>
+        MINI APP
+      </span>
+    </div>
+    <div style="font-size: 10px; color: #777; font-family: monospace;">
+      <a href="/" target="_blank" style="color: #aaa; text-decoration: none;">САЙТ ↗</a>
+    </div>
+  </header>
+
+  <!-- ПАНЕЛЬ ПОИСКА И ДОБАВЛЕНИЯ -->
+  <div class="controls-bar">
+    <input type="text" id="searchInput" class="search-input" placeholder="ПОИСК ПО КАТАЛОГУ...">
+    <button class="btn-add" id="openAddModalBtn">+ ДОБАВИТЬ</button>
+  </div>
+
+  <!-- СТАТИСТИКА -->
+  <div class="stats-info">
+    <span id="itemsCountLabel">Загрузка товаров...</span>
+    <span id="syncStatusLabel" style="color: var(--success);">● СИНХРОНИЗИРОВАНО</span>
+  </div>
+
+  <!-- БЛОК АНАЛИТИКИ САЙТА (ЗА ВСЁ ВРЕМЯ И СЕГОДНЯ) -->
+  <div id="analyticsSummary" style="margin-bottom: 16px; padding: 12px 14px; background: #0c0c0c; border: 1px solid #222; font-family: monospace; display: none;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+      <div style="font-size: 11px; font-weight: 800; color: #fff; letter-spacing: 1px; display: flex; align-items: center; gap: 6px;">
+        <span>📊 СТАТИСТИКА</span>
+      </div>
+      <!-- Переключатель: ЗА ВСЁ ВРЕМЯ / СЕГОДНЯ -->
+      <div style="display: flex; gap: 4px; background: #161616; padding: 2px; border: 1px solid #282828;">
+        <button id="btnPeriodAll" onclick="setStatsPeriod('all')" style="background: #fff; color: #000; border: none; font-size: 9px; font-weight: 800; padding: 4px 8px; cursor: pointer; font-family: monospace;">ЗА ВСЁ ВРЕМЯ</button>
+        <button id="btnPeriodToday" onclick="setStatsPeriod('today')" style="background: transparent; color: #888; border: none; font-size: 9px; font-weight: 700; padding: 4px 8px; cursor: pointer; font-family: monospace;">СЕГОДНЯ</button>
+      </div>
+    </div>
+
+    <!-- Основные метрики (3 карточки) -->
+    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; margin-bottom: 10px;">
+      <div style="background: #141414; padding: 10px 4px; border: 1px solid #242424;">
+        <div id="statVisits" style="font-size: 16px; font-weight: 800; color: #fff;">0</div>
+        <div id="statVisitsLabel" style="font-size: 8px; color: #888; text-transform: uppercase; margin-top: 2px;">ВИЗИТЫ</div>
+      </div>
+      <div style="background: #141414; padding: 10px 4px; border: 1px solid #242424;">
+        <div id="statViews" style="font-size: 16px; font-weight: 800; color: #fff;">0</div>
+        <div style="font-size: 8px; color: #888; text-transform: uppercase; margin-top: 2px;">ПРОСМОТРЫ</div>
+      </div>
+      <div style="background: #141414; padding: 10px 4px; border: 1px solid #242424;">
+        <div id="statBuys" style="font-size: 16px; font-weight: 800; color: #4ade80;">0</div>
+        <div style="font-size: 8px; color: #888; text-transform: uppercase; margin-top: 2px;">КЛИКИ В ЛС</div>
+      </div>
+    </div>
+
+    <!-- Дополнительные данные: соцсети и товары -->
+    <div style="display: flex; justify-content: space-between; font-size: 10px; color: #888; border-top: 1px solid #1c1c1c; padding-top: 8px; margin-bottom: 6px;">
+      <span>📢 TG КАНАЛ: <b id="statTgChannel" style="color: #fff;">0</b></span>
+      <span>📌 PINTEREST: <b id="statPinterest" style="color: #fff;">0</b></span>
+      <span>📦 ВЕЩЕЙ: <b id="statCatalogCount" style="color: #fff;">0</b></span>
+    </div>
+
+    <!-- ТОП ПРОСМАТРИВАЕМЫХ ВЕЩЕЙ -->
+    <div id="topProductsWrap" style="margin-top: 8px; border-top: 1px dashed #222; padding-top: 8px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+        <span style="font-size: 9px; font-weight: 700; color: #aaa; text-transform: uppercase; letter-spacing: 0.5px;">🔥 ТОП ПРОСМОТРОВ ВЕЩЕЙ</span>
+        <span id="topProductsStatus" style="font-size: 9px; color: #666;">ЗА ВСЁ ВРЕМЯ</span>
+      </div>
+      <div id="topProductsList" style="display: flex; flex-direction: column; gap: 4px; font-size: 10px;">
+        <div style="color: #555;">Загрузка топа вещей...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- СПИСОК ТОВАРОВ -->
+  <main class="items-list" id="itemsList">
+    <div class="loading-state">ЗАГРУЗКА КАТАЛОГА...</div>
+  </main>
+
+  <!-- МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ / РЕДАКТИРОВАНИЯ -->
+  <div class="modal-overlay" id="itemModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-heading" id="modalHeading">// ДОБАВИТЬ ВЕЩЬ</div>
+        <button class="btn-close" id="closeModalBtn">✕</button>
+      </div>
+
+      <form id="itemForm">
+        <input type="hidden" id="editItemId">
+
+        <!-- ФОТО (МОЖНО НЕСКОЛЬКО) -->
+        <div class="form-group">
+          <label class="form-label">ФОТОГРАФИИ ИЗДЕЛИЯ (<span id="photosCountLabel">0</span>)</label>
+          <input type="file" id="fileInput" accept="image/*" multiple style="display: none;">
+          <div id="photosGrid" class="photos-grid" style="display: none;"></div>
+          <div class="photo-preview-wrap" id="dropArea">
+            <div id="dropText">
+              <div style="font-size: 11px; font-weight: 700; color: #fff; margin-bottom: 4px;">+ ВЫБРАТЬ ОДНО ИЛИ НЕСКОЛЬКО ФОТО</div>
+              <div style="font-size: 9px; color: #666;">ИЗ ГАЛЕРЕИ ИЛИ КАМЕРЫ ТЕЛЕФОНА (ПЕРВОЕ ФОТО — ОБЛОЖКА)</div>
+            </div>
+          </div>
+          <div style="display: flex; gap: 6px; margin-top: 6px;">
+            <input type="text" id="imageUrlInput" class="form-input" style="font-size: 11px;" placeholder="Или вставьте ссылку на фото...">
+            <button type="button" id="addImageUrlBtn" class="btn-action" style="padding: 0 10px; font-size: 10px; white-space: nowrap;">+ ССЫЛКА</button>
+          </div>
+        </div>
+
+        <!-- ВИДЕО (ОПЦИОНАЛЬНО) -->
+        <div class="form-group">
+          <label class="form-label">ВИДЕОРОЛИК ВЕЩИ (ОПЦИОНАЛЬНО)</label>
+          <input type="file" id="videoFileInput" accept="video/mp4,video/quicktime,video/webm" style="display: none;">
+          <div class="photo-preview-wrap" id="videoDropArea" style="padding: 10px;">
+            <video id="previewVideo" class="photo-preview-img" style="display: none; max-height: 120px;" controls playsinline muted></video>
+            <div id="videoDropText">
+              <div style="font-size: 11px; font-weight: 700; color: #fff; margin-bottom: 4px;">+ ВЫБРАТЬ ВИДЕО (MP4 / MOV)</div>
+              <div style="font-size: 9px; color: #666;">ИЛИ ПРИКРЕПИТЕ РОЛИК С ТЕЛЕФОНА</div>
+            </div>
+          </div>
+          <div style="display: flex; gap: 6px; margin-top: 6px;">
+            <input type="text" id="videoUrlInput" class="form-input" style="font-size: 11px;" placeholder="Или ссылка на видеофайл (mp4)...">
+            <button type="button" id="clearVideoBtn" class="btn-action" style="display: none; padding: 0 10px; font-size: 10px; white-space: nowrap;">✕ УДАЛИТЬ</button>
+          </div>
+        </div>
+
+        <!-- НАЗВАНИЕ -->
+        <div class="form-group">
+          <label class="form-label">НАЗВАНИЕ ВЕЩИ</label>
+          <input type="text" id="titleInput" required class="form-input" placeholder="НАПРИМЕР: RICK OWENS GEOBASKET" style="text-transform: uppercase;">
+        </div>
+
+        <!-- ГРУППА / КАТЕГОРИЯ -->
+        <div class="form-group">
+          <label class="form-label">ГРУППА КАТАЛОГА</label>
+          <select id="categorySelect" class="form-input" style="background: #141414; color: #fff;">
+            <option value="auto">✨ АВТООПРЕДЕЛЕНИЕ</option>
+            <option value="scarf">#SCARF — Шарфы</option>
+            <option value="jacket">#JACKET — Куртки / Бомберы</option>
+            <option value="bag">#BAG — Сумки / Рюкзаки</option>
+            <option value="jeans">#JEANS — Джинсы / Брюки</option>
+            <option value="sweater">#SWEATER — Свитеры / Джемперы</option>
+            <option value="zip">#ZIP — Зип-худи</option>
+            <option value="long">#LONG — Лонгсливы</option>
+            <option value="tee">#TEE — Футболки / Майки</option>
+            <option value="shoes">#SHOES — Обувь / Ботинки</option>
+            <option value="hoodie">#HOODIE — Худи / Толстовки</option>
+            <option value="shorts">#SHORTS — Шорты</option>
+            <option value="shirt">#SHIRT — Рубашки</option>
+            <option value="vest">#VEST — Жилеты</option>
+            <option value="necklace">#NECKLACE — Цепи / Колье</option>
+            <option value="glasses">#GLASSES — Очки</option>
+            <option value="mantle">#MANTLE — Мантии / Накидки</option>
+            <option value="accessory">#ACCESSORY — Аксессуары</option>
+          </select>
+        </div>
+
+        <!-- ЦЕНА -->
+        <div class="form-group">
+          <label class="form-label">ЦЕНА</label>
+          <input type="text" id="priceInput" required class="form-input" placeholder="НАПРИМЕР: 65 000 ₽">
+        </div>
+
+        <!-- ЗАМЕРЫ -->
+        <div class="form-group">
+          <label class="form-label">ЗАМЕРЫ (ЧЕРЕЗ ЗАПЯТУЮ)</label>
+          <input type="text" id="measurementsInput" class="form-input" placeholder="Длина 70 см, Грудь 60 см, Рукав 65 см">
+        </div>
+
+        <button type="submit" class="btn-submit" id="submitBtn">ОПУБЛИКОВАТЬ В КАТАЛОГ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST УВЕДОМЛЕНИЕ -->
+  <div class="toast" id="toast">Действие выполнено</div>
+
+  <script>
+    // -------------------------------------------------------------
+    // TELEGRAM WEBAPP ИНИЦИАЛИЗАЦИЯ И ПРОВЕРКА ПРАВ
+    // -------------------------------------------------------------
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      try {
+        tg.setHeaderColor('#000000');
+        tg.setBackgroundColor('#000000');
+      } catch (e) {}
+    }
+
+    // Извлекаем auth токен из URL в память (без localStorage) и сразу очищаем адресную строку
+    const urlParams = new URLSearchParams(window.location.search);
+    let adminAuthToken = urlParams.get('auth') || '';
+    if (urlParams.has('auth')) {
+      try {
+        window.history.replaceState({}, '', window.location.pathname);
+      } catch (e) {}
+    }
+
+    // Хелпер для авторизованных запросов
+    function getAuthHeaders(extraHeaders = {}) {
+      const headers = { ...extraHeaders };
+      if (adminAuthToken) {
+        headers['Authorization'] = `Bearer ${adminAuthToken}`;
+      }
+      if (tg?.initData) {
+        headers['x-telegram-init-data'] = tg.initData;
+      }
+      return headers;
+    }
+
+    // Проверка прав администратора при входе
+    async function verifyAdminAccess() {
+      try {
+        const res = await fetch('/api/auth/verify', {
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        if (data.ok && data.admin) {
+          if (data.token) {
+            adminAuthToken = data.token;
+          }
+          document.getElementById('accessDeniedScreen').classList.remove('active');
+          return true;
+        } else {
+          showAccessDenied(data.error || 'Доступ запрещен. Только администраторы могут управлять каталогом.');
+          return false;
+        }
+      } catch (err) {
+        // Защита по умолчанию: при любой ошибке сети или сервера блокируем доступ
+        showAccessDenied('Ошибка авторизации. Доступ запрещен.');
+        return false;
+      }
+    }
+
+    function showAccessDenied(msg) {
+      const screen = document.getElementById('accessDeniedScreen');
+      const desc = document.getElementById('accessDeniedText');
+      if (desc && msg) desc.textContent = msg;
+      screen.classList.add('active');
+    }
+
+    function haptic(type = 'light') {
+      try {
+        if (tg?.HapticFeedback) {
+          if (type === 'success' || type === 'error' || type === 'warning') {
+            tg.HapticFeedback.notificationOccurred(type);
+          } else {
+            tg.HapticFeedback.impactOccurred(type);
+          }
+        }
+      } catch (e) {}
+    }
+
+    function showToast(text) {
+      const toast = document.getElementById('toast');
+      toast.textContent = text;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    // -------------------------------------------------------------
+    // СОСТОЯНИЕ
+    // -------------------------------------------------------------
+    let allProducts = [];
+    // Массив фото для текущей формы: { url?: string, base64?: string, preview: string }
+    let currentPhotos = [];
+    let currentVideoBase64 = null;
+
+    const itemsList = document.getElementById('itemsList');
+    const itemsCountLabel = document.getElementById('itemsCountLabel');
+    const searchInput = document.getElementById('searchInput');
+    const itemModal = document.getElementById('itemModal');
+    const openAddModalBtn = document.getElementById('openAddModalBtn');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+    const itemForm = document.getElementById('itemForm');
+    const modalHeading = document.getElementById('modalHeading');
+    const submitBtn = document.getElementById('submitBtn');
+    const editItemId = document.getElementById('editItemId');
+
+    const fileInput = document.getElementById('fileInput');
+    const dropArea = document.getElementById('dropArea');
+    const photosGrid = document.getElementById('photosGrid');
+    const photosCountLabel = document.getElementById('photosCountLabel');
+    const dropText = document.getElementById('dropText');
+    const imageUrlInput = document.getElementById('imageUrlInput');
+    const addImageUrlBtn = document.getElementById('addImageUrlBtn');
+
+    const videoFileInput = document.getElementById('videoFileInput');
+    const videoDropArea = document.getElementById('videoDropArea');
+    const previewVideo = document.getElementById('previewVideo');
+    const videoDropText = document.getElementById('videoDropText');
+    const videoUrlInput = document.getElementById('videoUrlInput');
+    const clearVideoBtn = document.getElementById('clearVideoBtn');
+
+    const titleInput = document.getElementById('titleInput');
+    const priceInput = document.getElementById('priceInput');
+    const measurementsInput = document.getElementById('measurementsInput');
+
+    function cleanPrice(price) {
+      if (!price) return 'ЦЕНА ПО ЗАПРОСУ';
+      let cleaned = String(price).trim();
+      cleaned = cleaned.replace(/\.+$/, '');
+      cleaned = cleaned.replace(/\.\s*(₽|руб|rub|usd|\$|€)/gi, ' $1');
+      return cleaned.trim();
+    }
+
+    // -------------------------------------------------------------
+    // ЗАГРУЗКА И ОТОБРАЖЕНИЕ СТАТИСТИКИ (ЗА ВСЁ ВРЕМЯ И СЕГОДНЯ)
+    // -------------------------------------------------------------
+    let cachedStatsData = null;
+    let currentStatsPeriod = 'all'; // 'all' | 'today'
+
+    function setStatsPeriod(period) {
+      currentStatsPeriod = period;
+      const btnAll = document.getElementById('btnPeriodAll');
+      const btnToday = document.getElementById('btnPeriodToday');
+      if (period === 'all') {
+        btnAll.style.background = '#fff';
+        btnAll.style.color = '#000';
+        btnToday.style.background = 'transparent';
+        btnToday.style.color = '#888';
+      } else {
+        btnToday.style.background = '#fff';
+        btnToday.style.color = '#000';
+        btnAll.style.background = 'transparent';
+        btnAll.style.color = '#888';
+      }
+      renderStatsData();
+    }
+
+    function renderStatsData() {
+      if (!cachedStatsData) return;
+      const { stats, today } = cachedStatsData;
+      const wrap = document.getElementById('analyticsSummary');
+      wrap.style.display = 'block';
+
+      const isAll = currentStatsPeriod === 'all';
+
+      // 1. Цифры визитов, просмотров и покупок
+      const visits = isAll ? (stats?.totalVisits || 0) : (today?.uniqueVisitors || 0);
+      const views = isAll ? (stats?.totalPageViews || 0) : (today?.pageViews || today?.visits || 0);
+      const buys = isAll ? (stats?.totalBuyClicks || 0) : (today?.buyClicks || 0);
+
+      document.getElementById('statVisits').textContent = Number(visits).toLocaleString('ru-RU');
+      document.getElementById('statViews').textContent = Number(views).toLocaleString('ru-RU');
+      document.getElementById('statBuys').textContent = Number(buys).toLocaleString('ru-RU');
+
+      document.getElementById('statVisitsLabel').textContent = isAll ? 'ВСЕГО ВИЗИТОВ' : 'УНИК. СЕГОДНЯ';
+
+      // 2. Дополнительные счетчики
+      document.getElementById('statTgChannel').textContent = stats?.socialClicks?.telegramChannel || 0;
+      document.getElementById('statPinterest').textContent = stats?.socialClicks?.pinterest || 0;
+      document.getElementById('statCatalogCount').textContent = allProducts.length;
+
+      // 3. Топ просматриваемых вещей
+      const itemsListEl = document.getElementById('topProductsList');
+      const topStatusEl = document.getElementById('topProductsStatus');
+      topStatusEl.textContent = isAll ? 'ЗА ВСЁ ВРЕМЯ' : `СЕГОДНЯ (${today?.date || ''})`;
+
+      const itemEntries = Object.entries(stats?.items || {});
+      itemEntries.sort((a, b) => (b[1].views + b[1].buyClicks * 2) - (a[1].views + a[1].buyClicks * 2));
+      const topItems = itemEntries.slice(0, 5);
+
+      if (topItems.length === 0) {
+        itemsListEl.innerHTML = '<div style="color: #666; font-size: 10px;">Пока нет просмотров товаров.</div>';
+      } else {
+        itemsListEl.innerHTML = topItems.map(([id, item], idx) => `
+          <div style="display: flex; justify-content: space-between; align-items: center; background: #111; padding: 4px 8px; border: 1px solid #1f1f1f;">
+            <div style="font-weight: 700; color: #eee; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 65%;">
+              <span style="color: #888;">${idx + 1}.</span> ${escapeHtml(item.title || id)}
+            </div>
+            <div style="display: flex; gap: 8px; font-size: 9px;">
+              <span style="color: #aaa;">👁 ${Number(item.views || 0)}</span>
+              <span style="color: #4ade80; font-weight: 700;">💬 ${Number(item.buyClicks || 0)}</span>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch('/api/stats', { headers: getAuthHeaders() });
+        const data = await res.json();
+        if (data.ok) {
+          cachedStatsData = data;
+          renderStatsData();
+        }
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    async function loadProducts() {
+      try {
+        const res = await fetch('/api/items');
+        const data = await res.json();
+        if (data.ok && Array.isArray(data.items)) {
+          allProducts = data.items;
+          renderProducts();
+        }
+        loadStats();
+      } catch (err) {
+        itemsList.innerHTML = '<div class="empty-state">ОШИБКА ПОДКЛЮЧЕНИЯ К СЕРВЕРУ</div>';
+      }
+    }
+
+    // -------------------------------------------------------------
+    // ОТРИСОВКА СПИСКА
+    // -------------------------------------------------------------
+    function renderProducts() {
+      const query = searchInput.value.trim().toLowerCase();
+      const filtered = allProducts.filter(item => 
+        item.title.toLowerCase().includes(query) || 
+        item.price.toLowerCase().includes(query)
+      );
+
+      itemsCountLabel.textContent = `${filtered.length} ИЗ ${allProducts.length} ПОЗИЦИЙ`;
+
+      if (filtered.length === 0) {
+        itemsList.innerHTML = `
+          <div class="empty-state">
+            ${query ? 'НИЧЕГО НЕ НАЙДЕНО' : 'КАТАЛОГ ПУСТ'}<br><br>
+            <button class="btn-add" onclick="openAddModal()" style="margin: 0 auto;">+ ДОБАВИТЬ ПЕРВУЮ ВЕЩЬ</button>
+          </div>
+        `;
+        return;
+      }
+
+      itemsList.innerHTML = filtered.map(item => {
+        const measurementsText = item.measurements && item.measurements.length > 0
+          ? item.measurements.map(m => `${m.label}: ${m.value}`).join(' • ')
+          : 'Замеры: Стандарт';
+        const photosCount = Array.isArray(item.images) && item.images.length > 0 ? item.images.length : (item.image ? 1 : 0);
+        const safeImgSrc = sanitizeMediaUrl(item.image);
+
+        return `
+          <div class="item-card" data-id="${escapeHtml(item.id)}">
+            <div class="item-img-wrap" style="position: relative;">
+              <img 
+                src="${escapeHtml(safeImgSrc)}" 
+                alt="${escapeHtml(item.title)}" 
+                class="item-img"
+                onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'80\\' height=\\'105\\'><rect width=\\'100%\\' height=\\'100%\\' fill=\\'%23111\\'/><text x=\\'50%\\' y=\\'50%\\' fill=\\'%23555\\' font-family=\\'monospace\\' font-size=\\'10\\' text-anchor=\\'middle\\'>NO IMG</text></svg>'"
+              >
+              ${photosCount > 1 ? `<span style="position:absolute;bottom:3px;right:3px;background:rgba(0,0,0,0.85);border:1px solid #444;color:#fff;font-size:9px;font-family:monospace;font-weight:800;padding:1px 4px;">${photosCount} PICS</span>` : ''}
+            </div>
+            <div class="item-details">
+              <div>
+                <div class="item-title">
+                  ${escapeHtml(item.title)}
+                  <span style="font-size: 9px; padding: 2px 5px; background: #1c1c1c; border: 1px solid #333; color: #fff; vertical-align: middle; margin-left: 4px; font-weight: 800;">#${escapeHtml((item.category || 'ACCESSORY').toUpperCase())}</span>
+                  ${sanitizeMediaUrl(item.video) ? '<span style="font-size: 8px; padding: 2px 5px; background: #fff; color: #000; vertical-align: middle; margin-left: 4px; font-weight: 800; letter-spacing: 0.5px;">VIDEO</span>' : ''}
+                </div>
+                <div class="item-price">${escapeHtml(cleanPrice(item.price))}</div>
+                <div class="item-measurements">${escapeHtml(measurementsText)}</div>
+              </div>
+              <div class="item-actions">
+                <button type="button" class="btn-action" data-action="edit" data-id="${escapeHtml(item.id)}">✏️ ИЗМЕНИТЬ</button>
+                <button type="button" class="btn-action btn-danger" data-action="delete" data-id="${escapeHtml(item.id)}">🗑 УДАЛИТЬ</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    itemsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action][data-id]');
+      if (!btn) return;
+      const action = btn.getAttribute('data-action');
+      const id = btn.getAttribute('data-id');
+      if (!id) return;
+      if (action === 'edit') openEditModal(id);
+      else if (action === 'delete') deleteItem(id);
+    });
+
+    function sanitizeMediaUrl(raw) {
+      if (!raw || typeof raw !== 'string') return '';
+      const trimmed = raw.trim();
+      if (!trimmed) return '';
+      if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('..')) return trimmed;
+      if (/^https?:\/\//i.test(trimmed)) return trimmed;
+      if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(trimmed)) return trimmed;
+      if (/^data:video\/(mp4|quicktime|webm);base64,/i.test(trimmed)) return trimmed;
+      return '';
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // -------------------------------------------------------------
+    // МОДАЛЬНЫЕ ОКНА
+    // -------------------------------------------------------------
+    function renderPhotosPreview() {
+      photosCountLabel.textContent = currentPhotos.length;
+      if (currentPhotos.length === 0) {
+        photosGrid.style.display = 'none';
+        photosGrid.innerHTML = '';
+        dropText.innerHTML = `
+          <div style="font-size: 11px; font-weight: 700; color: #fff; margin-bottom: 4px;">+ ВЫБРАТЬ ОДНО ИЛИ НЕСКОЛЬКО ФОТО</div>
+          <div style="font-size: 9px; color: #666;">ИЗ ГАЛЕРЕИ ИЛИ КАМЕРЫ ТЕЛЕФОНА (ПЕРВОЕ ФОТО — ОБЛОЖКА)</div>
+        `;
+        return;
+      }
+
+      photosGrid.style.display = 'grid';
+      dropText.innerHTML = `
+        <div style="font-size: 10px; font-weight: 700; color: #fff;">+ ДОБАВИТЬ ЕЩЁ ФОТО (${currentPhotos.length})</div>
+      `;
+
+      photosGrid.innerHTML = currentPhotos.map((p, idx) => `
+        <div class="photo-thumb-card ${idx === 0 ? 'is-cover' : ''}">
+          <img src="${escapeHtml(p.preview)}" alt="Фото ${idx + 1}">
+          ${idx === 0 ? '<span class="photo-cover-badge">ОБЛОЖКА</span>' : ''}
+          <div class="photo-thumb-controls">
+            <button type="button" class="photo-ctrl-btn" onclick="movePhoto(${idx}, -1)" ${idx === 0 ? 'disabled style="opacity:0.3;"' : ''}>←</button>
+            <button type="button" class="photo-ctrl-btn" onclick="movePhoto(${idx}, 1)" ${idx === currentPhotos.length - 1 ? 'disabled style="opacity:0.3;"' : ''}>→</button>
+            <button type="button" class="photo-ctrl-btn del" onclick="removePhoto(${idx})">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.movePhoto = function(idx, delta) {
+      const target = idx + delta;
+      if (target < 0 || target >= currentPhotos.length) return;
+      const copy = [...currentPhotos];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(target, 0, moved);
+      currentPhotos = copy;
+      renderPhotosPreview();
+      haptic('light');
+    };
+
+    window.removePhoto = function(idx) {
+      currentPhotos.splice(idx, 1);
+      renderPhotosPreview();
+      haptic('light');
+    };
+
+    function openAddModal() {
+      haptic('light');
+      editItemId.value = '';
+      modalHeading.textContent = '// ДОБАВИТЬ ВЕЩЬ';
+      submitBtn.textContent = 'ОПУБЛИКОВАТЬ В КАТАЛОГ';
+      titleInput.value = '';
+      priceInput.value = '';
+      document.getElementById('categorySelect').value = 'auto';
+      measurementsInput.value = 'Длина 70 см, Грудь 60 см, Рукав 65 см';
+      imageUrlInput.value = '';
+      videoUrlInput.value = '';
+      fileInput.value = '';
+      currentPhotos = [];
+      currentVideoBase64 = null;
+      renderPhotosPreview();
+      previewVideo.style.display = 'none';
+      videoDropText.style.display = 'block';
+      clearVideoBtn.style.display = 'none';
+      itemModal.classList.add('open');
+    }
+
+    window.openAddModal = openAddModal;
+
+    function openEditModal(id) {
+      haptic('light');
+      const item = allProducts.find(p => p.id === id);
+      if (!item) return;
+
+      editItemId.value = item.id;
+      modalHeading.textContent = '// РЕДАКТИРОВАТЬ ВЕЩЬ';
+      submitBtn.textContent = 'СОХРАНИТЬ ИЗМЕНЕНИЯ';
+      titleInput.value = item.title;
+      priceInput.value = item.price;
+      document.getElementById('categorySelect').value = item.category || 'auto';
+
+      if (item.measurements && item.measurements.length > 0) {
+        measurementsInput.value = item.measurements.map(m => `${m.label}: ${m.value}`).join(', ');
+      } else {
+        measurementsInput.value = '';
+      }
+
+      imageUrlInput.value = '';
+      fileInput.value = '';
+      videoUrlInput.value = item.video || '';
+      currentVideoBase64 = null;
+
+      const existingImgs = Array.isArray(item.images) && item.images.length > 0
+        ? item.images
+        : (item.image ? [item.image] : []);
+      currentPhotos = existingImgs.map(url => ({ url, preview: url }));
+      renderPhotosPreview();
+
+      if (item.video) {
+        previewVideo.src = item.video;
+        previewVideo.style.display = 'block';
+        videoDropText.style.display = 'none';
+        clearVideoBtn.style.display = 'block';
+      } else {
+        previewVideo.src = '';
+        previewVideo.style.display = 'none';
+        videoDropText.style.display = 'block';
+        clearVideoBtn.style.display = 'none';
+      }
+
+      itemModal.classList.add('open');
+    }
+
+    window.openEditModal = openEditModal;
+
+    function closeModal() {
+      haptic('light');
+      itemModal.classList.remove('open');
+    }
+
+    openAddModalBtn.addEventListener('click', openAddModal);
+    closeModalBtn.addEventListener('click', closeModal);
+    itemModal.addEventListener('click', (e) => {
+      if (e.target === itemModal) closeModal();
+    });
+
+    // -------------------------------------------------------------
+    // ВЫБОР НЕСКОЛЬКИХ ФОТО
+    // -------------------------------------------------------------
+    dropArea.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+
+      for (const file of files) {
+        const dataUrl = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.readAsDataURL(file);
+        });
+        if (dataUrl) {
+          currentPhotos.push({ base64: dataUrl, preview: dataUrl });
+        }
+      }
+      fileInput.value = '';
+      renderPhotosPreview();
+      haptic('light');
+    });
+
+    function addPhotoFromUrlInput() {
+      const url = sanitizeMediaUrl(imageUrlInput.value.trim());
+      if (!url) {
+        if (imageUrlInput.value.trim()) alert('Укажите корректную ссылку (http/https или /uploads/...)');
+        return;
+      }
+      currentPhotos.push({ url, preview: url });
+      imageUrlInput.value = '';
+      renderPhotosPreview();
+      haptic('light');
+    }
+
+    addImageUrlBtn.addEventListener('click', addPhotoFromUrlInput);
+    imageUrlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addPhotoFromUrlInput();
+      }
+    });
+
+    // -------------------------------------------------------------
+    // ВЫБОР ВИДЕО
+    // -------------------------------------------------------------
+    videoDropArea.addEventListener('click', () => videoFileInput.click());
+
+    videoFileInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          currentVideoBase64 = reader.result;
+          previewVideo.src = currentVideoBase64;
+          previewVideo.style.display = 'block';
+          videoDropText.style.display = 'none';
+          clearVideoBtn.style.display = 'block';
+          videoUrlInput.value = '';
+          haptic('light');
+        };
+        reader.readAsDataURL(file);
+      }
+    });
+
+    videoUrlInput.addEventListener('input', () => {
+      const url = sanitizeMediaUrl(videoUrlInput.value.trim());
+      if (url) {
+        currentVideoBase64 = null;
+        previewVideo.src = url;
+        previewVideo.style.display = 'block';
+        videoDropText.style.display = 'none';
+        clearVideoBtn.style.display = 'block';
+      } else {
+        previewVideo.src = '';
+        previewVideo.style.display = 'none';
+        videoDropText.style.display = 'block';
+        clearVideoBtn.style.display = 'none';
+      }
+    });
+
+    clearVideoBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      currentVideoBase64 = null;
+      videoFileInput.value = '';
+      videoUrlInput.value = '';
+      previewVideo.src = '';
+      previewVideo.style.display = 'none';
+      videoDropText.style.display = 'block';
+      clearVideoBtn.style.display = 'none';
+      haptic('light');
+    });
+
+    // -------------------------------------------------------------
+    // СОХРАНЕНИЕ / ДОБАВЛЕНИЕ
+    // -------------------------------------------------------------
+    itemForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = titleInput.value.trim().toUpperCase();
+      const price = priceInput.value.trim();
+      const isEditing = Boolean(editItemId.value);
+
+      // Если пользователь вставил ссылку в поле, но не нажал "+ ССЫЛКА", добавим её автоматически
+      const pendingUrl = imageUrlInput.value.trim();
+      if (pendingUrl) {
+        currentPhotos.push({ url: pendingUrl, preview: pendingUrl });
+        imageUrlInput.value = '';
+        renderPhotosPreview();
+      }
+
+      let finalVideoUrl = videoUrlInput.value.trim();
+
+      if (currentPhotos.length === 0) {
+        alert('Пожалуйста, выберите хотя бы одну фотографию вещи!');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = isEditing ? 'СОХРАНЕНИЕ...' : 'ЗАГРУЗКА И ПУБЛИКАЦИЯ...';
+
+      try {
+        // 1. Загрузка новых фото на сервер (по порядку)
+        const finalImages = [];
+        for (let i = 0; i < currentPhotos.length; i++) {
+          const entry = currentPhotos[i];
+          if (entry.url) {
+            finalImages.push(entry.url);
+          } else if (entry.base64) {
+            submitBtn.textContent = `ЗАГРУЗКА ФОТО ${i + 1}/${currentPhotos.length}...`;
+            const uploadRes = await fetch('/api/upload', {
+              method: 'POST',
+              headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+              body: JSON.stringify({
+                imageBase64: entry.base64,
+                filename: 'item.jpg'
+              })
+            });
+            const uploadData = await uploadRes.json();
+            if (uploadData.ok && uploadData.url) {
+              finalImages.push(uploadData.url);
+            } else {
+              throw new Error(uploadData.error || 'Ошибка загрузки фото');
+            }
+          }
+        }
+
+        if (finalImages.length === 0) {
+          throw new Error('Не удалось загрузить ни одного фото');
+        }
+
+        // 2. Загрузка видео на сервер (если выбрано)
+        if (currentVideoBase64) {
+          submitBtn.textContent = 'ЗАГРУЗКА ВИДЕОРОЛИКА...';
+          const vidUploadRes = await fetch('/api/upload', {
+            method: 'POST',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+              videoBase64: currentVideoBase64,
+              filename: 'item-clip.mp4'
+            })
+          });
+          const vidUploadData = await vidUploadRes.json();
+          if (vidUploadData.ok && vidUploadData.url) {
+            finalVideoUrl = vidUploadData.url;
+          } else {
+            throw new Error(vidUploadData.error || 'Ошибка загрузки видео');
+          }
+        }
+
+        // Парсинг замеров
+        const rawMeas = measurementsInput.value.trim();
+        const measurements = rawMeas
+          ? rawMeas.split(/[,;\n]+/).map(part => {
+              const trimmed = part.trim();
+              if (trimmed.includes(':')) {
+                const [lbl, val] = trimmed.split(':');
+                return { label: lbl.trim(), value: val.trim() };
+              } else if (trimmed.includes('-')) {
+                const [lbl, val] = trimmed.split('-');
+                return { label: lbl.trim(), value: val.trim() };
+              }
+              return { label: 'Параметр', value: trimmed };
+            })
+          : [{ label: 'Состояние', value: 'Archive' }];
+
+        const selectedCat = document.getElementById('categorySelect').value;
+        const category = selectedCat === 'auto' ? undefined : selectedCat;
+
+        if (isEditing) {
+          // Обновление существующей вещи (PUT)
+          const targetId = editItemId.value;
+          const payload = { 
+            title, 
+            price, 
+            image: finalImages[0],
+            images: finalImages,
+            measurements, 
+            video: finalVideoUrl || "" 
+          };
+          if (category) payload.category = category;
+
+          const res = await fetch(`/api/items/${targetId}`, {
+            method: 'PUT',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (data.ok) {
+            haptic('success');
+            showToast('✅ ВЕЩЬ ОБНОВЛЕНА');
+            closeModal();
+            await loadProducts();
+          } else {
+            alert(data.error || 'Ошибка при обновлении');
+          }
+        } else {
+          // Добавление новой вещи (POST)
+          const payload = {
+            title,
+            price,
+            image: finalImages[0],
+            images: finalImages,
+            video: finalVideoUrl || undefined,
+            measurements
+          };
+          if (category) payload.category = category;
+
+          const res = await fetch('/api/items', {
+            method: 'POST',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (data.ok) {
+            haptic('success');
+            showToast('✅ ОПУБЛИКОВАНО НА САЙТЕ');
+            closeModal();
+            await loadProducts();
+          } else {
+            alert(data.error || 'Ошибка при сохранении');
+          }
+        }
+      } catch (err) {
+        haptic('error');
+        alert(`Ошибка: ${err.message}`);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = isEditing ? 'СОХРАНИТЬ ИЗМЕНЕНИЯ' : 'ОПУБЛИКОВАТЬ В КАТАЛОГ';
+      }
+    });
+
+    // -------------------------------------------------------------
+    // УДАЛЕНИЕ
+    // -------------------------------------------------------------
+    async function deleteItem(id) {
+      haptic('warning');
+      const item = allProducts.find(p => p.id === id);
+      const title = item ? item.title : 'эту позицию';
+      
+      if (!confirm(`Удалить "${title}" из каталога?`)) {
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/items/${id}`, { 
+          method: 'DELETE',
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        if (data.ok) {
+          haptic('success');
+          showToast('🗑 УДАЛЕНО ИЗ КАТАЛОГА');
+          allProducts = allProducts.filter(p => p.id !== id);
+          renderProducts();
+        } else {
+          alert(data.error || 'Ошибка при удалении');
+        }
+      } catch (err) {
+        haptic('error');
+        alert('Ошибка при удалении');
+      }
+    }
+
+    window.deleteItem = deleteItem;
+
+    // -------------------------------------------------------------
+    // ПОИСК
+    // -------------------------------------------------------------
+    searchInput.addEventListener('input', () => {
+      renderProducts();
+    });
+
+    // Первичная загрузка с проверкой прав
+    (async function init() {
+      const isAllowed = await verifyAdminAccess();
+      if (isAllowed) {
+        loadProducts();
+      }
+    })();
+  </script>
+</body>
+</html>

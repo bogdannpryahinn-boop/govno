@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#000000"/>
+  <defs>
+    <linearGradient id="metalGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2a2a2a"/>
+      <stop offset="20%" stop-color="#888888"/>
+      <stop offset="35%" stop-color="#e0e0e0"/>
+      <stop offset="50%" stop-color="#ffffff"/>
+      <stop offset="65%" stop-color="#e0e0e0"/>
+      <stop offset="80%" stop-color="#888888"/>
+      <stop offset="100%" stop-color="#2a2a2a"/>
+    </linearGradient>
+    <linearGradient id="edgeGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#444444"/>
+      <stop offset="50%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#444444"/>
+    </linearGradient>
+    <filter id="subtleGlow" x="-50%" y="-20%" width="200%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Outer subtle border outline of the vertical monolithic bar -->
+  <rect x="235" y="12" width="42" height="488" rx="2" fill="#0d0d0d" stroke="#333333" stroke-width="1.5"/>
+
+  <!-- Vertical texture grooves -->
+  <g filter="url(#subtleGlow)">
+    <!-- Fine side stripes -->
+    <line x1="239" y1="16" x2="239" y2="496" stroke="#444444" stroke-width="1.5"/>
+    <line x1="243" y1="16" x2="243" y2="496" stroke="#222222" stroke-width="1"/>
+    <line x1="247" y1="16" x2="247" y2="496" stroke="#666666" stroke-width="1.5"/>
+    <line x1="251" y1="16" x2="251" y2="496" stroke="#222222" stroke-width="1"/>
+    
+    <!-- Central luminous metal stripe -->
+    <rect x="253" y="16" width="6" height="480" rx="1" fill="url(#metalGrad)"/>
+
+    <!-- Right side stripes -->
+    <line x1="261" y1="16" x2="261" y2="496" stroke="#222222" stroke-width="1"/>
+    <line x1="265" y1="16" x2="265" y2="496" stroke="#666666" stroke-width="1.5"/>
+    <line x1="269" y1="16" x2="269" y2="496" stroke="#222222" stroke-width="1"/>
+    <line x1="273" y1="16" x2="273" y2="496" stroke="#444444" stroke-width="1.5"/>
+  </g>
+
+  <!-- Top and bottom metallic caps -->
+  <rect x="236" y="14" width="40" height="4" fill="url(#edgeGlow)"/>
+  <rect x="236" y="494" width="40" height="4" fill="url(#edgeGlow)"/>
+</svg>
