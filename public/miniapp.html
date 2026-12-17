@@ -545,7 +545,10 @@
     <div class="access-desc" id="accessDeniedText">
       Эта панель предназначена исключительно для авторизованных администраторов INFINEGO.
     </div>
-    <a href="/" class="access-btn">ПЕРЕЙТИ НА САЙТ ↗</a>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;">
+      <button type="button" id="retryAuthBtn" class="access-btn" style="cursor: pointer;">ПОВТОРИТЬ ВХОД</button>
+      <a href="/" class="access-btn" style="background: #141414; color: #fff; border: 1px solid #333;">ПЕРЕЙТИ НА САЙТ ↗</a>
+    </div>
   </div>
 
   <!-- ВЕРХНЯЯ ПАНЕЛЬ -->
@@ -727,22 +730,51 @@
     // -------------------------------------------------------------
     // TELEGRAM WEBAPP ИНИЦИАЛИЗАЦИЯ И ПРОВЕРКА ПРАВ
     // -------------------------------------------------------------
-    const tg = window.Telegram?.WebApp;
-    if (tg) {
-      tg.ready();
-      tg.expand();
-      try {
-        tg.setHeaderColor('#000000');
-        tg.setBackgroundColor('#000000');
-      } catch (e) {}
+    function getTgWebApp() {
+      return window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     }
 
-    // Извлекаем auth токен из URL в память (без localStorage) и сразу очищаем адресную строку
+    function initTelegramWebApp() {
+      const tgApp = getTgWebApp();
+      if (tgApp) {
+        try {
+          tgApp.ready();
+          tgApp.expand();
+          tgApp.setHeaderColor('#000000');
+          tgApp.setBackgroundColor('#000000');
+        } catch (e) {}
+      }
+    }
+    initTelegramWebApp();
+
+    function getTelegramInitData() {
+      const tgApp = getTgWebApp();
+      if (tgApp && tgApp.initData) {
+        return tgApp.initData;
+      }
+      try {
+        const hashStr = (window.location.hash || '').replace(/^#/, '');
+        if (hashStr) {
+          const hashParams = new URLSearchParams(hashStr);
+          const fromHash = hashParams.get('tgWebAppData');
+          if (fromHash) return fromHash;
+        }
+        const searchParams = new URLSearchParams(window.location.search || '');
+        const fromSearch = searchParams.get('tgWebAppData');
+        if (fromSearch) return fromSearch;
+      } catch (e) {}
+      return '';
+    }
+
+    // Извлекаем auth токен из URL в память (без localStorage) и очищаем ?auth=, сохраняя hash (#tgWebAppData)
     const urlParams = new URLSearchParams(window.location.search);
     let adminAuthToken = urlParams.get('auth') || '';
     if (urlParams.has('auth')) {
       try {
-        window.history.replaceState({}, '', window.location.pathname);
+        urlParams.delete('auth');
+        const remainingSearch = urlParams.toString();
+        const cleanUrl = window.location.pathname + (remainingSearch ? '?' + remainingSearch : '') + (window.location.hash || '');
+        window.history.replaceState({}, '', cleanUrl);
       } catch (e) {}
     }
 
@@ -752,19 +784,33 @@
       if (adminAuthToken) {
         headers['Authorization'] = `Bearer ${adminAuthToken}`;
       }
-      if (tg?.initData) {
-        headers['x-telegram-init-data'] = tg.initData;
+      const initData = getTelegramInitData();
+      if (initData) {
+        headers['x-telegram-init-data'] = initData;
       }
       return headers;
     }
 
+    async function parseJsonSafe(res) {
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch {
+        return {
+          ok: false,
+          error: `Сервер вернул некорректный ответ (${res.status})`
+        };
+      }
+    }
+
     // Проверка прав администратора при входе
     async function verifyAdminAccess() {
+      initTelegramWebApp();
       try {
         const res = await fetch('/api/auth/verify', {
           headers: getAuthHeaders()
         });
-        const data = await res.json();
+        const data = await parseJsonSafe(res);
         if (data.ok && data.admin) {
           if (data.token) {
             adminAuthToken = data.token;
@@ -777,7 +823,7 @@
         }
       } catch (err) {
         // Защита по умолчанию: при любой ошибке сети или сервера блокируем доступ
-        showAccessDenied('Ошибка авторизации. Доступ запрещен.');
+        showAccessDenied('Ошибка связи с сервером. Проверьте подключение и попробуйте снова.');
         return false;
       }
     }
@@ -789,13 +835,28 @@
       screen.classList.add('active');
     }
 
+    const retryAuthBtn = document.getElementById('retryAuthBtn');
+    if (retryAuthBtn) {
+      retryAuthBtn.addEventListener('click', async () => {
+        retryAuthBtn.disabled = true;
+        retryAuthBtn.textContent = 'ПРОВЕРКА...';
+        const ok = await verifyAdminAccess();
+        retryAuthBtn.disabled = false;
+        retryAuthBtn.textContent = 'ПОВТОРИТЬ ВХОД';
+        if (ok) {
+          loadProducts();
+        }
+      });
+    }
+
     function haptic(type = 'light') {
       try {
-        if (tg?.HapticFeedback) {
+        const tgApp = getTgWebApp();
+        if (tgApp?.HapticFeedback) {
           if (type === 'success' || type === 'error' || type === 'warning') {
-            tg.HapticFeedback.notificationOccurred(type);
+            tgApp.HapticFeedback.notificationOccurred(type);
           } else {
-            tg.HapticFeedback.impactOccurred(type);
+            tgApp.HapticFeedback.impactOccurred(type);
           }
         }
       } catch (e) {}
@@ -971,7 +1032,7 @@
         itemsList.innerHTML = `
           <div class="empty-state">
             ${query ? 'НИЧЕГО НЕ НАЙДЕНО' : 'КАТАЛОГ ПУСТ'}<br><br>
-            <button class="btn-add" onclick="openAddModal()" style="margin: 0 auto;">+ ДОБАВИТЬ ПЕРВУЮ ВЕЩЬ</button>
+            <button type="button" class="btn-add" data-action="open-add" style="margin: 0 auto;">+ ДОБАВИТЬ ПЕРВУЮ ВЕЩЬ</button>
           </div>
         `;
         return;
@@ -1016,6 +1077,11 @@
     }
 
     itemsList.addEventListener('click', (e) => {
+      const addBtn = e.target.closest('button[data-action="open-add"]');
+      if (addBtn) {
+        openAddModal();
+        return;
+      }
       const btn = e.target.closest('button[data-action][data-id]');
       if (!btn) return;
       const action = btn.getAttribute('data-action');
@@ -1280,14 +1346,24 @@
       const isEditing = Boolean(editItemId.value);
 
       // Если пользователь вставил ссылку в поле, но не нажал "+ ССЫЛКА", добавим её автоматически
-      const pendingUrl = imageUrlInput.value.trim();
-      if (pendingUrl) {
-        currentPhotos.push({ url: pendingUrl, preview: pendingUrl });
+      const rawPendingUrl = imageUrlInput.value.trim();
+      if (rawPendingUrl) {
+        const safePendingUrl = sanitizeMediaUrl(rawPendingUrl);
+        if (!safePendingUrl) {
+          alert('Укажите корректную ссылку на фото (http/https или /uploads/...)');
+          return;
+        }
+        currentPhotos.push({ url: safePendingUrl, preview: safePendingUrl });
         imageUrlInput.value = '';
         renderPhotosPreview();
       }
 
-      let finalVideoUrl = videoUrlInput.value.trim();
+      const rawVideoUrl = videoUrlInput.value.trim();
+      let finalVideoUrl = rawVideoUrl ? sanitizeMediaUrl(rawVideoUrl) : '';
+      if (rawVideoUrl && !finalVideoUrl) {
+        alert('Укажите корректную ссылку на видео (http/https или /uploads/...)');
+        return;
+      }
 
       if (currentPhotos.length === 0) {
         alert('Пожалуйста, выберите хотя бы одну фотографию вещи!');
@@ -1469,8 +1545,15 @@
       renderProducts();
     });
 
-    // Первичная загрузка с проверкой прав
+    // Первичная загрузка с ожиданием инициализации Telegram WebApp и проверкой прав
     (async function init() {
+      if (!adminAuthToken && !getTelegramInitData()) {
+        for (let i = 0; i < 4; i++) {
+          await new Promise(r => setTimeout(r, 150));
+          initTelegramWebApp();
+          if (getTelegramInitData()) break;
+        }
+      }
       const isAllowed = await verifyAdminAccess();
       if (isAllowed) {
         loadProducts();

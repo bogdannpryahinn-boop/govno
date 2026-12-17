@@ -2,8 +2,16 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import dns from 'node:dns';
+import net from 'node:net';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+
+// Force IPv4-first and disable Happy Eyeballs timeout issues on VPS when calling api.telegram.org
+dns.setDefaultResultOrder('ipv4first');
+if (typeof (net as any).setDefaultAutoSelectFamily === 'function') {
+  (net as any).setDefaultAutoSelectFamily(false);
+}
 
 dotenv.config();
 
@@ -13,13 +21,26 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
-// Allow same-origin / configured APP_URL requests and iframe embedding (Telegram WebApp & preview)
+// Allow same-origin / configured APP_URL & SITE_URL requests and iframe embedding (Telegram WebApp & preview)
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   const host = req.headers['x-forwarded-host'] || req.headers.host;
-  const appUrlOrigin = process.env.APP_URL ? (() => { try { return new URL(process.env.APP_URL).origin; } catch { return ''; } })() : '';
+  const allowedOrigins = new Set<string>();
+  if (host) {
+    allowedOrigins.add(`https://${host}`);
+    allowedOrigins.add(`http://${host}`);
+  }
+  for (const envUrl of [process.env.APP_URL, process.env.SITE_URL, 'https://infinego.online']) {
+    if (envUrl) {
+      try {
+        allowedOrigins.add(new URL(envUrl).origin);
+      } catch {
+        // ignore invalid URL
+      }
+    }
+  }
 
-  if (origin && ((host && (origin === `https://${host}` || origin === `http://${host}`)) || (appUrlOrigin && origin === appUrlOrigin))) {
+  if (origin && allowedOrigins.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
   }
@@ -377,9 +398,12 @@ function getBotConfig(): BotConfig {
       active: true,
     };
   }
-  if (savedCfg && savedCfg.token) {
+  const savedToken = typeof savedCfg?.token === 'string'
+    ? savedCfg.token.trim().replace(/^["']|["']$/g, '')
+    : '';
+  if (savedToken) {
     return {
-      token: savedCfg.token,
+      token: savedToken,
       botUsername: savedCfg.botUsername || "infinegowebsite_bot",
       botName: savedCfg.botName || "infinego website",
       active: savedCfg.active !== false,
@@ -529,15 +553,20 @@ function verifyTelegramInitData(initDataString: string, botToken: string): { val
 
 // Helper: base URL detection for Telegram Mini App
 function getSiteUrl(): string {
+  const configured = (process.env.SITE_URL || '').trim().replace(/\/+$/, '');
+  if (configured && /^https?:\/\//i.test(configured)) {
+    return configured;
+  }
   return 'https://infinego.online';
 }
 
 function getMiniAppUrl(userId?: string | number): string {
+  const base = `${getSiteUrl()}/miniapp`;
   if (userId) {
     const token = generateAdminAuthToken(userId);
-    return `https://infinego.online/miniapp?auth=${token}`;
+    return `${base}?auth=${token}`;
   }
-  return 'https://infinego.online/miniapp';
+  return base;
 }
 
 // Set up persistent menu button in Telegram to open Mini App
@@ -734,7 +763,7 @@ function parseMeasurements(input: string): Measurement[] {
 }
 
 // Generate detailed analytics message for Telegram
-function renderStatsMessage(): { text: string; markup: any } {
+function renderStatsMessage(userId?: string | number): { text: string; markup: any } {
   const stats = getStats();
   const products = getProducts();
   const today = new Date().toISOString().slice(0, 10);
@@ -781,7 +810,7 @@ function renderStatsMessage(): { text: string; markup: any } {
       ],
       [
         { text: '🌐 Открыть сайт', url: getSiteUrl() },
-        { text: '📱 Mini App', web_app: { url: getMiniAppUrl() } }
+        { text: '📱 Mini App', web_app: { url: getMiniAppUrl(userId) } }
       ]
     ]
   };
@@ -894,7 +923,7 @@ async function handleTelegramCallbackQuery(token: string, query: any) {
 
   if (data === 'refresh_stats' || data === 'menu_stats') {
     await answerCallbackQuery(token, query.id, '🔄 Статистика обновлена', false);
-    const { text, markup } = renderStatsMessage();
+    const { text, markup } = renderStatsMessage(userId);
     if (chatId && messageId) {
       await editTelegramMessage(token, chatId, messageId, text, markup);
     }
@@ -922,7 +951,7 @@ async function handleTelegramCallbackQuery(token: string, query: any) {
     const markup = {
       inline_keyboard: [
         [{ text: '📋 Открыть каталог товаров', callback_data: 'menu_items' }],
-        [{ text: '📱 Открыть Mini App', web_app: { url: getMiniAppUrl() } }]
+        [{ text: '📱 Открыть Mini App', web_app: { url: getMiniAppUrl(userId) } }]
       ]
     };
     if (chatId && messageId) {
@@ -992,7 +1021,7 @@ async function processUploadedTelegramPhotos(
     products[targetIndex].image = merged[0];
     saveProducts(products);
 
-    const miniAppUrl = getMiniAppUrl();
+    const miniAppUrl = getMiniAppUrl(chatId);
     await sendTelegramMessage(
       token,
       chatId,
@@ -1032,7 +1061,7 @@ async function processUploadedTelegramPhotos(
     saveProducts(products);
 
     delete userDrafts[chatId];
-    const miniAppUrl = getMiniAppUrl();
+    const miniAppUrl = getMiniAppUrl(chatId);
     const successMsg = `✅ <b>Товар опубликован на сайте!</b>\n\n🏷 <b>Название:</b> ${newItem.title}\n📁 <b>Группа:</b> #${newItem.category?.toUpperCase()}\n💰 <b>Цена:</b> ${newItem.price}\n<b>Фото:</b> ${imageUrls.length} шт.\n📏 <b>Замеры:</b> ${measurements.map(m => `${m.label}: ${m.value}`).join(', ')}\n\nВещь уже отображается в витрине INFINEGO!`;
     const replyMarkup = {
       inline_keyboard: [
@@ -1143,7 +1172,7 @@ async function handleTelegramMessage(token: string, message: any) {
   // 1.1 Command /stats or /analytics
   if (text === '/stats' || text === '/analytics' || text === '/stat' || text.toLowerCase() === 'статистика') {
     delete userDrafts[chatId];
-    const { text: statsText, markup } = renderStatsMessage();
+    const { text: statsText, markup } = renderStatsMessage(userId);
     await sendTelegramMessage(token, chatId, statsText, 'HTML', markup);
     return;
   }
@@ -1282,7 +1311,7 @@ async function handleTelegramMessage(token: string, message: any) {
       saveProducts(products);
 
       delete userDrafts[chatId];
-      const miniAppUrl = getMiniAppUrl();
+      const miniAppUrl = getMiniAppUrl(userId);
       const successMsg = `✅ <b>Вещь успешно добавлена в каталог!</b>\n\n🏷 <b>${newItem.title}</b>\n📁 <b>Группа:</b> #${newItem.category?.toUpperCase()}\n💰 <b>${newItem.price}</b>\n<b>Фото:</b> ${draftImages.length} шт.\n📏 <b>Замеры:</b> ${measurements.map(m => `${m.label}: ${m.value}`).join(' | ')}\n\nКарточка сразу появилась на сайте! 🖤`;
       const replyMarkup = {
         inline_keyboard: [
@@ -1321,7 +1350,7 @@ async function handleTelegramMessage(token: string, message: any) {
     products[targetIndex].video = videoUrl;
     saveProducts(products);
 
-    const miniAppUrl = getMiniAppUrl();
+    const miniAppUrl = getMiniAppUrl(userId);
     await sendTelegramMessage(
       token,
       chatId,
@@ -1338,7 +1367,7 @@ async function handleTelegramMessage(token: string, message: any) {
   }
 
   // Default reply if no draft active and not a command
-  const miniAppUrl = getMiniAppUrl();
+  const miniAppUrl = getMiniAppUrl(userId);
   await sendTelegramMessage(
     token, 
     chatId, 
@@ -1357,6 +1386,16 @@ let isPolling = false;
 let pollingOffset = 0;
 let lastBotError: string | null = null;
 let botVerified = false;
+
+function formatFetchError(err: any, fallback: string): string {
+  const code = err?.cause?.code || err?.code;
+  const causeMsg = err?.cause?.message;
+  const msg = err?.message || fallback;
+  if (code && causeMsg) return `${msg} (${code}: ${causeMsg})`;
+  if (code) return `${msg} (${code})`;
+  if (causeMsg) return `${msg} (${causeMsg})`;
+  return msg;
+}
 
 async function startTelegramPolling(token: string) {
   if (isPolling) return;
@@ -1378,8 +1417,8 @@ async function startTelegramPolling(token: string) {
     }
   } catch (err: any) {
     botVerified = false;
-    lastBotError = err?.message || 'Network error on getMe';
-    console.error('[Telegram Bot] getMe network error:', err);
+    lastBotError = formatFetchError(err, 'Network error on getMe');
+    console.error('[Telegram Bot] getMe network error:', lastBotError);
   }
 
   // Delete webhook first to allow polling
@@ -1422,7 +1461,7 @@ async function startTelegramPolling(token: string) {
         }
       }
     } catch (err: any) {
-      lastBotError = err?.message || 'Polling fetch error';
+      lastBotError = formatFetchError(err, 'Polling fetch error');
       await new Promise(r => setTimeout(r, 3000));
     }
   }
@@ -1437,7 +1476,8 @@ function requireAdminAuth(req: express.Request, res: express.Response, next: exp
   // Check authorization header or auth query param
   const authHeader = req.headers['authorization'];
   const authQuery = req.query.auth as string | undefined;
-  const token = authHeader ? authHeader.replace(/^Bearer\s+/i, '').trim() : authQuery;
+  const rawToken = authHeader ? authHeader.replace(/^Bearer\s+/i, '').trim() : (authQuery || '').trim();
+  const token = rawToken && rawToken !== 'undefined' && rawToken !== 'null' ? rawToken : '';
 
   if (token) {
     const authResult = verifyAdminAuthToken(token);
@@ -1447,7 +1487,7 @@ function requireAdminAuth(req: express.Request, res: express.Response, next: exp
   }
 
   // Also check if Telegram initData is provided in header
-  const initDataHeader = req.headers['x-telegram-init-data'] as string | undefined;
+  const initDataHeader = String(req.headers['x-telegram-init-data'] || '').trim();
   if (initDataHeader) {
     const botConfig = getBotConfig();
     const initDataResult = verifyTelegramInitData(initDataHeader, botConfig.token);
@@ -1470,7 +1510,8 @@ function requireAdminAuth(req: express.Request, res: express.Response, next: exp
 app.get('/api/auth/verify', (req, res) => {
   const authHeader = req.headers['authorization'];
   const authQuery = req.query.auth as string | undefined;
-  const token = authHeader ? authHeader.replace(/^Bearer\s+/i, '').trim() : authQuery;
+  const rawToken = authHeader ? authHeader.replace(/^Bearer\s+/i, '').trim() : (authQuery || '').trim();
+  const token = rawToken && rawToken !== 'undefined' && rawToken !== 'null' ? rawToken : '';
 
   if (token) {
     const authResult = verifyAdminAuthToken(token);
@@ -1479,9 +1520,17 @@ app.get('/api/auth/verify', (req, res) => {
     }
   }
 
-  const initDataHeader = req.headers['x-telegram-init-data'] as string | undefined;
+  const botConfig = getBotConfig();
+  const initDataHeader = String(req.headers['x-telegram-init-data'] || '').trim();
   if (initDataHeader) {
-    const botConfig = getBotConfig();
+    if (!botConfig.token) {
+      return res.status(503).json({
+        ok: false,
+        admin: false,
+        missingBotToken: true,
+        error: 'На сервере не настроен TELEGRAM_BOT_TOKEN. Добавьте токен бота в .env и перезапустите сервер.'
+      });
+    }
     const initDataResult = verifyTelegramInitData(initDataHeader, botConfig.token);
     if (initDataResult.valid && initDataResult.user?.id) {
       const tgUserId = initDataResult.user.id;
@@ -1490,10 +1539,33 @@ app.get('/api/auth/verify', (req, res) => {
         const sessionToken = generateAdminAuthToken(tgUserId);
         return res.json({ ok: true, admin: true, userId: tgUserId, token: sessionToken });
       }
+      return res.status(403).json({
+        ok: false,
+        admin: false,
+        error: `Ваш Telegram ID (${tgUserId}) не добавлен в список администраторов.`
+      });
     }
+    return res.status(403).json({
+      ok: false,
+      admin: false,
+      error: 'Не удалось подтвердить подпись Telegram. Откройте Mini App заново через бота.'
+    });
   }
 
-  return res.status(403).json({ ok: false, admin: false, error: 'Вы не являетесь администратором' });
+  if (!botConfig.token) {
+    return res.status(503).json({
+      ok: false,
+      admin: false,
+      missingBotToken: true,
+      error: 'На сервере не настроен TELEGRAM_BOT_TOKEN. Добавьте токен бота в .env и перезапустите сервер.'
+    });
+  }
+
+  return res.status(403).json({
+    ok: false,
+    admin: false,
+    error: 'Откройте Mini App через Telegram-бота (кнопка «Каталог» или /start).'
+  });
 });
 
 // 1. Get all products (Public - needed for customer showcase)
