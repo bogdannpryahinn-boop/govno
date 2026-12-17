@@ -342,7 +342,7 @@ function saveProducts(items: ProductItem[]): boolean {
 }
 
 // Bot configuration storage (bot token strictly loaded from environment or saved config, never hardcoded)
-export const DEFAULT_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
+export const DEFAULT_BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || "").trim().replace(/^["']|["']$/g, "");
 export const ADMIN_IDS: (number | string)[] = [
   6988812182,
   757640249,
@@ -361,21 +361,35 @@ interface BotConfig {
 }
 
 function getBotConfig(): BotConfig {
+  let savedCfg: Partial<BotConfig> = {};
   try {
     if (fs.existsSync(CONFIG_FILE)) {
-      const cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf-8'));
-      if (cfg && cfg.token) {
-        return cfg;
-      }
+      savedCfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf-8')) || {};
     }
   } catch (err) {
     console.error('Error reading bot config:', err);
   }
+  if (DEFAULT_BOT_TOKEN) {
+    return {
+      token: DEFAULT_BOT_TOKEN,
+      botUsername: savedCfg.botUsername || "infinegowebsite_bot",
+      botName: savedCfg.botName || "infinego website",
+      active: true,
+    };
+  }
+  if (savedCfg && savedCfg.token) {
+    return {
+      token: savedCfg.token,
+      botUsername: savedCfg.botUsername || "infinegowebsite_bot",
+      botName: savedCfg.botName || "infinego website",
+      active: savedCfg.active !== false,
+    };
+  }
   return {
-    token: DEFAULT_BOT_TOKEN,
+    token: "",
     botUsername: "infinegowebsite_bot",
     botName: "infinego website",
-    active: Boolean(DEFAULT_BOT_TOKEN),
+    active: false,
   };
 }
 
@@ -1341,11 +1355,32 @@ async function handleTelegramMessage(token: string, message: any) {
 // Polling loop for local / server environments without external webhook
 let isPolling = false;
 let pollingOffset = 0;
+let lastBotError: string | null = null;
+let botVerified = false;
 
 async function startTelegramPolling(token: string) {
   if (isPolling) return;
   isPolling = true;
+  lastBotError = null;
   console.log('[Telegram Bot] Starting long polling loop...');
+
+  // Verify token via getMe
+  try {
+    const meRes = await fetch(`https://api.telegram.org/bot${token}/getMe`);
+    const meData = await meRes.json();
+    if (meData.ok && meData.result) {
+      botVerified = true;
+      console.log(`[Telegram Bot] Connected as @${meData.result.username}`);
+    } else {
+      botVerified = false;
+      lastBotError = `getMe ${meData.error_code || ''}: ${meData.description || 'Invalid token'}`.trim();
+      console.error('[Telegram Bot] getMe failed:', lastBotError);
+    }
+  } catch (err: any) {
+    botVerified = false;
+    lastBotError = err?.message || 'Network error on getMe';
+    console.error('[Telegram Bot] getMe network error:', err);
+  }
 
   // Delete webhook first to allow polling
   try {
@@ -1365,6 +1400,8 @@ async function startTelegramPolling(token: string) {
       const res = await fetch(`https://api.telegram.org/bot${token}/getUpdates?offset=${pollingOffset}&timeout=25`);
       const data = await res.json();
       if (data.ok && Array.isArray(data.result)) {
+        lastBotError = null;
+        botVerified = true;
         for (const update of data.result) {
           pollingOffset = update.update_id + 1;
           if (update.message) {
@@ -1374,9 +1411,18 @@ async function startTelegramPolling(token: string) {
             await handleTelegramCallbackQuery(token, update.callback_query);
           }
         }
+      } else {
+        lastBotError = `getUpdates ${data.error_code || ''}: ${data.description || 'Unknown error'}`.trim();
+        console.error('[Telegram Bot] Polling error:', lastBotError);
+        if (data.error_code === 401) {
+          botVerified = false;
+          await new Promise(r => setTimeout(r, 15000));
+        } else {
+          await new Promise(r => setTimeout(r, 4000));
+        }
       }
-    } catch (err) {
-      // Wait 3 seconds on error before retrying
+    } catch (err: any) {
+      lastBotError = err?.message || 'Polling fetch error';
       await new Promise(r => setTimeout(r, 3000));
     }
   }
@@ -1684,6 +1730,8 @@ app.get('/api/telegram/status', async (req, res) => {
     botName: config.botName || null,
     totalItems: products.length,
     hasToken: Boolean(config.token),
+    botVerified,
+    lastError: lastBotError,
   });
 });
 
