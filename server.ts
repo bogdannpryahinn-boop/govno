@@ -569,11 +569,19 @@ function getMiniAppUrl(userId?: string | number): string {
   return base;
 }
 
+function getTelegramApiBase(): string {
+  const raw = (process.env.TELEGRAM_API_BASE || '').trim().replace(/\/+$/, '');
+  if (raw && /^https?:\/\//i.test(raw)) {
+    return raw;
+  }
+  return 'https://api.telegram.org';
+}
+
 // Set up persistent menu button in Telegram to open Mini App
 async function setupBotMenuButton(token: string) {
   try {
     const miniAppUrl = getMiniAppUrl();
-    const res = await fetch(`https://api.telegram.org/bot${token}/setChatMenuButton`, {
+    const res = await fetch(`${getTelegramApiBase()}/bot${token}/setChatMenuButton`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -594,7 +602,7 @@ async function setupBotMenuButton(token: string) {
 // Helper: send Telegram Message with optional keyboard / web_app markup
 async function sendTelegramMessage(token: string, chatId: number | string, text: string, parseMode: string = 'HTML', replyMarkup?: any) {
   try {
-    const url = `https://api.telegram.org/bot${token}/sendMessage`;
+    const url = `${getTelegramApiBase()}/bot${token}/sendMessage`;
     const payload: any = {
       chat_id: chatId,
       text,
@@ -616,7 +624,7 @@ async function sendTelegramMessage(token: string, chatId: number | string, text:
 // Helper: answer Telegram callback query (inline button clicks)
 async function answerCallbackQuery(token: string, callbackQueryId: string, text?: string, showAlert: boolean = false) {
   try {
-    const url = `https://api.telegram.org/bot${token}/answerCallbackQuery`;
+    const url = `${getTelegramApiBase()}/bot${token}/answerCallbackQuery`;
     await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -643,7 +651,7 @@ async function editTelegramMessage(token: string, chatId: number | string, messa
     if (replyMarkup) {
       payload.reply_markup = replyMarkup;
     }
-    await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
+    await fetch(`${getTelegramApiBase()}/bot${token}/editMessageText`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -657,7 +665,7 @@ async function editTelegramMessage(token: string, chatId: number | string, messa
 async function downloadTelegramPhoto(token: string, fileId: string): Promise<string | null> {
   try {
     // 1. Get file path from Telegram
-    const fileRes = await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${fileId}`);
+    const fileRes = await fetch(`${getTelegramApiBase()}/bot${token}/getFile?file_id=${fileId}`);
     const fileData = await fileRes.json();
     if (!fileData.ok || !fileData.result?.file_path) {
       console.error('Failed to get file info from Telegram:', fileData);
@@ -665,7 +673,7 @@ async function downloadTelegramPhoto(token: string, fileId: string): Promise<str
     }
 
     const filePath = fileData.result.file_path;
-    const downloadUrl = `https://api.telegram.org/file/bot${token}/${filePath}`;
+    const downloadUrl = `${getTelegramApiBase()}/file/bot${token}/${filePath}`;
 
     // 2. Download file buffer
     const imgRes = await fetch(downloadUrl);
@@ -692,7 +700,7 @@ async function downloadTelegramPhoto(token: string, fileId: string): Promise<str
 // Helper: download video from Telegram and save to public/uploads
 async function downloadTelegramVideo(token: string, fileId: string): Promise<string | null> {
   try {
-    const fileRes = await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${fileId}`);
+    const fileRes = await fetch(`${getTelegramApiBase()}/bot${token}/getFile?file_id=${fileId}`);
     const fileData = await fileRes.json();
     if (!fileData.ok || !fileData.result?.file_path) {
       console.error('Failed to get video file info from Telegram:', fileData);
@@ -700,7 +708,7 @@ async function downloadTelegramVideo(token: string, fileId: string): Promise<str
     }
 
     const filePath = fileData.result.file_path;
-    const downloadUrl = `https://api.telegram.org/file/bot${token}/${filePath}`;
+    const downloadUrl = `${getTelegramApiBase()}/file/bot${token}/${filePath}`;
 
     const vidRes = await fetch(downloadUrl);
     const arrayBuffer = await vidRes.arrayBuffer();
@@ -1405,7 +1413,7 @@ async function startTelegramPolling(token: string) {
 
   // Verify token via getMe
   try {
-    const meRes = await fetch(`https://api.telegram.org/bot${token}/getMe`);
+    const meRes = await fetch(`${getTelegramApiBase()}/bot${token}/getMe`);
     const meData = await meRes.json();
     if (meData.ok && meData.result) {
       botVerified = true;
@@ -1423,7 +1431,7 @@ async function startTelegramPolling(token: string) {
 
   // Delete webhook first to allow polling
   try {
-    await fetch(`https://api.telegram.org/bot${token}/deleteWebhook`);
+    await fetch(`${getTelegramApiBase()}/bot${token}/deleteWebhook`);
   } catch (err) {
     console.error('Error deleting webhook for polling:', err);
   }
@@ -1436,7 +1444,7 @@ async function startTelegramPolling(token: string) {
     }
 
     try {
-      const res = await fetch(`https://api.telegram.org/bot${token}/getUpdates?offset=${pollingOffset}&timeout=25`);
+      const res = await fetch(`${getTelegramApiBase()}/bot${token}/getUpdates?offset=${pollingOffset}&timeout=25`);
       const data = await res.json();
       if (data.ok && Array.isArray(data.result)) {
         lastBotError = null;
@@ -1824,7 +1832,7 @@ app.post('/api/telegram/setup', requireAdminAuth, async (req, res) => {
 
   try {
     // Validate token with Telegram getMe API
-    const testRes = await fetch(`https://api.telegram.org/bot${cleanToken}/getMe`);
+    const testRes = await fetch(`${getTelegramApiBase()}/bot${cleanToken}/getMe`);
     const testData = await testRes.json();
 
     if (!testData.ok || !testData.result) {
